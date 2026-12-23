@@ -1,0 +1,16 @@
+format = "0"
+type = "flow"
+id = "flame_chase"
+name = "Flame-Chase"
+description = "Two agents take turns on the same task in fresh sessions, with optional agent cleanup, fixed-k interruption, and parallel lanes."
+url = "git+https://github.com/humanfia/flame-chase"
+
+[entries.flame_chase]
+function = "__init__:flame_chase"
+name = "Flame-Chase"
+description = "Two agents (or one) alternate in fresh sessions, with optional per-chaser quotas, periodic cleaner epochs, or fixed-k evaluator interruption."
+
+[entries.parallel]
+function = "__init__:parallel"
+name = "Parallel Flame-Chase"
+description = "Multiple lanes of alternating agents coordinated once, integrating via receipt-backed Git PRs or report sharing."
