@@ -10,7 +10,7 @@ from typing import Any
 
 from hmz.flows import FlowParams
 
-from .api import DEFAULT_TIME_LIMIT_SECONDS, Params
+from .api import CHASER_ROLES, DEFAULT_TIME_LIMIT_SECONDS, Params
 from .flowbench import FlowBenchGate
 from .gate import INSTRUCTIONS, Gate, GateConfig
 from .storage import atomic_json
@@ -74,6 +74,15 @@ async def watch_turn(
             running.exception()
 
 
+def _chaser_roles(agents: Any) -> tuple[str, ...]:
+    roles = tuple(role for role in CHASER_ROLES if agents.get(role) is not None)
+    if not roles:
+        roles = tuple(role for role, agent in agents.items() if agent is not None)
+    if len(roles) < 2:
+        raise ValueError("fixed_interrupt requires at least two chasers")
+    return roles
+
+
 async def run_turn(
     *,
     gate: Gate,
@@ -82,6 +91,7 @@ async def run_turn(
     agents: Any,
     envs: Any,
     actor: int,
+    roles: tuple[str, ...] = CHASER_ROLES[:2],
     prompt: str,
     turn_id: str,
     limit: int,
@@ -102,7 +112,7 @@ async def run_turn(
         reason = await watch_turn(
             turn(
                 prompt,
-                agents={"actor": agents[("first_chaser", "second_chaser")[actor]]},
+                agents={"actor": agents[roles[actor]]},
                 envs=envs,
                 params=FlowParams(),
             ),
@@ -268,6 +278,7 @@ async def explore_and_review(
     deadline: float,
     exploration_end: float,
 ) -> dict:
+    roles = _chaser_roles(agents)
     turns: list[dict] = []
     authors: dict[str, int] = {}
     records: list[dict] = []
@@ -275,13 +286,15 @@ async def explore_and_review(
     try:
         while time.time() < exploration_end:
             index = len(turns)
+            actor = index % len(roles)
             row = await run_turn(
                 gate=gate,
                 route=route,
                 turn=turn,
                 agents=agents,
                 envs=envs,
-                actor=index % 2,
+                actor=actor,
+                roles=roles,
                 prompt=prompt,
                 turn_id=f"{owner}:{index}",
                 limit=params.max_valid_submissions_per_session,
@@ -302,7 +315,7 @@ async def explore_and_review(
                 raise ValueError(
                     "closed turn does not match the accepted-candidate archive"
                 )
-            authors.update({r["submission_id"]: index % 2 for r in appended})
+            authors.update({r["submission_id"]: actor for r in appended})
             records = current
             turns.append(row)
             atomic_json(root / "turns.json", turns)
@@ -322,7 +335,7 @@ async def explore_and_review(
                 - params.finalize_reserve_seconds
             )
             if len(records) >= 2 and available > 0:
-                reviewer = 1 - authors[standing]
+                reviewer = (authors[standing] + 1) % len(roles)
                 review_dir = shared / "review"
                 (review_dir / "candidates").mkdir(parents=True)
                 ballot = []
@@ -370,6 +383,7 @@ async def explore_and_review(
                         agents=agents,
                         envs=envs,
                         actor=reviewer,
+                        roles=roles,
                         prompt=review_prompt,
                         turn_id=f"{owner}:review",
                         limit=0,

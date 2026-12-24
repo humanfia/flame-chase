@@ -187,10 +187,13 @@ def test_native_flow_contract_and_budget_validation():
     assert [a.name for a in declared.agents] == [
         "first_chaser",
         "second_chaser",
+        "third_chaser",
+        "fourth_chaser",
+        "fifth_chaser",
         "cleaner",
         "human",
     ]
-    assert all(not a.capabilities for a in declared.agents[:2])
+    assert all(not a.capabilities for a in declared.agents[:5])
     assert (
         declared.params(
             interrupt_mode="fixed_k", gate_config="/gate.json", run_dir="/run"
@@ -365,6 +368,58 @@ async def test_real_native_flow_fresh_sessions_shared_tree_and_blind_review(
     assert [row["limit"] for row in opens] == [5, 5, 0]
     assert [row["deadline_epoch"] for row in opens] == [1020, 1020, 1100]
     assert not (rig.workspace / ".fixed-interrupt/route.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_fixed_k_rotates_across_three_chasers_and_picks_next_peer_reviewer(rig):
+    order = []
+
+    def reply(name):
+        def answer(prompt, **_):
+            order.append(name)
+            if "final review" in prompt:
+                assert name == "second_chaser"
+                ballot = json.loads(
+                    (rig.workspace / ".fixed-interrupt/review/ballot.json").read_text()
+                )
+                assert [row["author"] for row in ballot["candidates"]] == [
+                    "peer",
+                    "you",
+                    "peer",
+                    "peer",
+                ]
+                (rig.workspace / ".fixed-interrupt/review/nomination.json").write_text(
+                    json.dumps({"nominate": "2"})
+                )
+            else:
+                rig.gate.rows.append(
+                    {"submission_id": str(len(rig.gate.rows) + 1), "raw_score": 0.5}
+                )
+            return "done"
+
+        return answer
+
+    agents = {
+        name: FakeAgentDriver(reply=reply(name))
+        for name in ("first_chaser", "second_chaser", "third_chaser")
+    }
+    params = {**rig.params, "active_time_limit_seconds": 120}
+    result = await run_fake(
+        loaded("flame_chase"),
+        "Train the task",
+        agents=agents,
+        local=FakeEnvDriver(workdir=str(rig.workspace)),
+        params=params,
+    )
+    assert order == [
+        "first_chaser",
+        "second_chaser",
+        "third_chaser",
+        "first_chaser",
+        "second_chaser",
+    ]
+    assert result["review"]["reason"] == "review_finalized"
+    assert result["selected_submission_id"] == "2"
 
 
 @pytest.mark.asyncio

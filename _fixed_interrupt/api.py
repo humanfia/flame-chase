@@ -5,10 +5,21 @@ import math
 from hmz.flows import Agent, AgentCollection, EnvCollection, FlowParams, LocalEnv
 from pydantic import ConfigDict, Field, model_validator
 
+CHASER_ROLES = (
+    "first_chaser",
+    "second_chaser",
+    "third_chaser",
+    "fourth_chaser",
+    "fifth_chaser",
+)
+
 
 class Agents(AgentCollection):
     first_chaser: Agent
     second_chaser: Agent
+    third_chaser: Agent | None = None
+    fourth_chaser: Agent | None = None
+    fifth_chaser: Agent | None = None
 
 
 class Envs(EnvCollection):

@@ -140,6 +140,9 @@ def test_flow_is_resumable_and_declares_cleanup_params() -> None:
     assert tuple(role.name for role in declared.agents if not role.auto) == (
         "first_chaser",
         "second_chaser",
+        "third_chaser",
+        "fourth_chaser",
+        "fifth_chaser",
         "cleaner",
     )
     (human,) = [role for role in declared.agents if role.auto]
@@ -229,6 +232,35 @@ async def test_flame_chase_alternates_retries_an_empty_turn_and_cleans_between_t
         "README.md",
         "src/main.py",
     ]
+
+
+@pytest.mark.asyncio
+async def test_flame_chase_cleanup_rotates_across_more_than_two_chasers(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    events: list[str] = []
+    _cleans(events, monkeypatch)
+    journal = tmp_path / "journal.jsonl"
+
+    with pytest.raises(CostExceeded):
+        await run_fake(
+            _load(),
+            "task",
+            agents={
+                "first_chaser": _speaker("first", events),
+                "second_chaser": _speaker("second", events),
+                "third_chaser": _speaker("third", events),
+                "cleaner": _speaker("cleaner", events),
+            },
+            params={"cleanup_turns": 3, "work_paths": "src"},
+            budget=Budget(cost=5),
+            local=local(repo),
+            journal=journal,
+        )
+
+    assert events == ["first", "second", "third", "clean", "first", "second"]
+    kept = _kept(journal)
+    assert (kept["turns"], kept["epoch"], kept["cleaned_at"]) == (5, 1, 3)
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@
 
 Two public entries:
 
-- `flame_chase` (default): two agents (or one) alternate in fresh sessions on the same
+- `flame_chase` (default): one to five agents alternate in fresh sessions on the same
   task, with optional per-chaser quotas, periodic cleaner epochs (`cleanup_turns > 0`),
   or fixed-k evaluator interruption (`interrupt_mode="fixed_k"`).
 - `flame_chase:parallel`: three lanes of alternating agents coordinated once,
@@ -60,6 +60,14 @@ from _parallel_flame_chase_git_pr.flow import (
 from _parallel_flame_chase_git_pr.runtime import SKILL as GIT_PR_SKILL
 from _parallel_flame_chase_git_pr.runtime import GitPRRuntime
 
+CHASER_ROLES = (
+    "first_chaser",
+    "second_chaser",
+    "third_chaser",
+    "fourth_chaser",
+    "fifth_chaser",
+)
+
 LANE_ROLES = (
     "lane_1_actor_a",
     "lane_1_actor_b",
@@ -75,10 +83,13 @@ class Cleaner(Agent, SteeringAgentMixin):
 
 
 class Agents(AgentCollection):
-    """Agents for `flame_chase`: one or two chasers, an optional cleaner, and human."""
+    """Agents for `flame_chase`: one to five chasers, an optional cleaner, and human."""
 
     first_chaser: Agent
     second_chaser: Agent | None = None
+    third_chaser: Agent | None = None
+    fourth_chaser: Agent | None = None
+    fifth_chaser: Agent | None = None
     cleaner: Cleaner | None = None
     human: Outworlder
 
@@ -130,6 +141,60 @@ class Params(FlowParams):
         ge=0,
         json_schema_extra={"section": "Quotas"},
         description="Tokens one turn of the second chaser may write.",
+    )
+    third_chaser_duration: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Seconds one turn of the third chaser may run for.",
+    )
+    third_chaser_cost: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="USD one turn of the third chaser may spend.",
+    )
+    third_chaser_output_tokens: int | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Tokens one turn of the third chaser may write.",
+    )
+    fourth_chaser_duration: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Seconds one turn of the fourth chaser may run for.",
+    )
+    fourth_chaser_cost: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="USD one turn of the fourth chaser may spend.",
+    )
+    fourth_chaser_output_tokens: int | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Tokens one turn of the fourth chaser may write.",
+    )
+    fifth_chaser_duration: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Seconds one turn of the fifth chaser may run for.",
+    )
+    fifth_chaser_cost: float | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="USD one turn of the fifth chaser may spend.",
+    )
+    fifth_chaser_output_tokens: int | None = Field(
+        default=None,
+        ge=0,
+        json_schema_extra={"section": "Quotas"},
+        description="Tokens one turn of the fifth chaser may write.",
     )
 
     # --- Cleanup ---
@@ -405,12 +470,14 @@ def _to_fixed_interrupt_params(params: Params) -> FixedInterruptParams:
 async def flame_chase(
     task: str, *, agents: Agents, envs: Envs, params: Params, ctx: FlowContext
 ) -> dict[str, Any] | None:
-    """Two agents (or one) alternate in fresh sessions, with optional cleanup or fixed-k interruption."""
-    second = agents.get("second_chaser")
+    """One to five agents alternate in fresh sessions, with optional cleanup or fixed-k interruption."""
+    active_roles = tuple(role for role in CHASER_ROLES if agents.get(role) is not None)
 
     if params.interrupt_mode == "fixed_k":
-        if second is None:
-            raise FlowException("interrupt_mode='fixed_k' requires second_chaser")
+        if len(active_roles) < 2:
+            raise FlowException(
+                "interrupt_mode='fixed_k' requires at least two chasers"
+            )
         state = ctx.state
         if ctx.resumed or (state is not None and "fixed_interrupt_started" in state):
             raise FlowException("fixed_interrupt is not resumable")
@@ -418,7 +485,7 @@ async def flame_chase(
             state["fixed_interrupt_started"] = True
         return await execute_fixed_interrupt(
             task,
-            {"first_chaser": agents["first_chaser"], "second_chaser": second},
+            {role: agents[role] for role in active_roles},
             envs,
             _to_fixed_interrupt_params(params),
             ctx=ctx,
@@ -429,11 +496,7 @@ async def flame_chase(
         cleaner = agents.get("cleaner")
         if cleaner is None:
             raise FlowException("cleanup_turns > 0 requires a cleaner agent")
-        coders = (
-            (agents["first_chaser"], second)
-            if second is not None
-            else (agents["first_chaser"],)
-        )
+        coders = tuple(agents[role] for role in active_roles)
         kept_under = (
             "flame_chase_agent_cleanup"
             if len(coders) > 1
@@ -454,9 +517,7 @@ async def flame_chase(
 
     state = ctx.state
     assert state is not None
-    roles = (
-        ("first_chaser", "second_chaser") if second is not None else ("first_chaser",)
-    )
+    roles = active_roles
     quotas = {role: _quota(params, role) for role in roles}
     turn_index = (state["turn"] if "turn" in state else 0) % len(roles)
     while True:

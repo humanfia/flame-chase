@@ -6,7 +6,7 @@ It consolidates Flame-Chase and all of its variants into **two parameterized ent
 
 | Entry | Ref | What it does |
 | --- | --- | --- |
-| **Flame-Chase** (default) | `flame_chase` | Two agents (or one) alternate in fresh sessions, with optional per-chaser quotas, periodic `cleaner` epochs (`cleanup_turns > 0`), or fixed-*k* evaluator interruption (`interrupt_mode="fixed_k"`). |
+| **Flame-Chase** (default) | `flame_chase` | One to five agents alternate in fresh sessions, with optional per-chaser quotas, periodic `cleaner` epochs (`cleanup_turns > 0`), or fixed-*k* evaluator interruption (`interrupt_mode="fixed_k"`). |
 | **Parallel Flame-Chase** | `flame_chase:parallel` | Three lanes of alternating agents planned once by a `coordinator`, integrating via receipt-backed Git PRs (`integration="git_pr"`) or report sharing (`integration="report"`). |
 
 ## Table of Contents
@@ -56,23 +56,20 @@ Omit `second_chaser` to run a single-agent fresh-session loop (Ralph Loop shape)
 
 | Role | Required | Notes |
 | --- | --- | --- |
-| `first_chaser` | Yes | Takes the first turn, and every other turn when `second_chaser` is set. Any harness works. |
-| `second_chaser` | No | Alternates with `first_chaser`. Required when `interrupt_mode="fixed_k"`. |
+| `first_chaser` | Yes | Takes the first turn, then rotates through all configured chasers in order. Any harness works. |
+| `second_chaser` .. `fifth_chaser` | No | Optional additional chasers (up to 5 total). At least two chasers are required when `interrupt_mode="fixed_k"`. |
 | `cleaner` | No | Required when `cleanup_turns > 0`. Runs periodic workspace distillation epochs (supports mid-turn steering). |
 | `human` | Auto | Injected by `hmz`. Asked only to confirm starting on an oversized workspace during cleanup. |
 
 ### Quotas
 
-Optional per-turn caps in standard mode. A turn that hits its own quota is cut off immediately and hands over to the next chaser.
+Optional per-turn caps in standard mode. A turn that hits its own quota is cut off immediately and hands over to the next chaser. Each of `first_chaser` through `fifth_chaser` has the same three quota parameters:
 
 | Param | Default | Description |
 | --- | --- | --- |
-| `first_chaser_duration` | none | Seconds one turn of `first_chaser` may run for. |
-| `first_chaser_cost` | none | USD one turn of `first_chaser` may spend. |
-| `first_chaser_output_tokens` | none | Output tokens one turn of `first_chaser` may write. |
-| `second_chaser_duration` | none | Seconds one turn of `second_chaser` may run for. |
-| `second_chaser_cost` | none | USD one turn of `second_chaser` may spend. |
-| `second_chaser_output_tokens` | none | Output tokens one turn of `second_chaser` may write. |
+| `<role>_duration` | none | Seconds one turn of `<role>` may run for (`first_chaser` .. `fifth_chaser`). |
+| `<role>_cost` | none | USD one turn of `<role>` may spend (`first_chaser` .. `fifth_chaser`). |
+| `<role>_output_tokens` | none | Output tokens one turn of `<role>` may write (`first_chaser` .. `fifth_chaser`). |
 
 ### Cleanup (`cleanup_turns > 0`)
 
