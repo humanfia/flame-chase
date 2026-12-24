@@ -43,11 +43,25 @@ def test_flame_chase_contract_and_param_sections() -> None:
     assert not declared.hidden
 
     roles = {role.name: role for role in declared.agents}
-    assert list(roles) == ["first_chaser", "second_chaser", "cleaner", "human"]
+    assert list(roles) == [
+        "first_chaser",
+        "second_chaser",
+        "third_chaser",
+        "fourth_chaser",
+        "fifth_chaser",
+        "cleaner",
+        "human",
+    ]
     assert roles["first_chaser"].required is True
     assert roles["first_chaser"].capabilities == frozenset()
-    assert roles["second_chaser"].required is False
-    assert roles["second_chaser"].capabilities == frozenset()
+    for optional_role in (
+        "second_chaser",
+        "third_chaser",
+        "fourth_chaser",
+        "fifth_chaser",
+    ):
+        assert roles[optional_role].required is False
+        assert roles[optional_role].capabilities == frozenset()
     assert roles["cleaner"].required is False
     assert roles["human"].auto is True
     assert roles["human"].declared is Outworlder
@@ -57,6 +71,9 @@ def test_flame_chase_contract_and_param_sections() -> None:
         for name, field in declared.params.model_fields.items()
     }
     assert sections["first_chaser_cost"] == "Quotas"
+    assert sections["third_chaser_cost"] == "Quotas"
+    assert sections["fourth_chaser_duration"] == "Quotas"
+    assert sections["fifth_chaser_output_tokens"] == "Quotas"
     assert sections["cleanup_turns"] == "Cleanup"
     assert sections["work_paths"] == "Cleanup"
     assert sections["interrupt_mode"] == "Fixed Interrupt"
@@ -235,8 +252,74 @@ async def test_cleanup_mode_requires_cleaner_agent() -> None:
         )
 
 
+async def test_five_chasers_rotate_in_declaration_order(chase: Any) -> None:
+    first = doubles.agent("a", "f")
+    second = doubles.agent("b", CostExceeded("spent"))
+    third = doubles.agent("c")
+    fourth = doubles.agent("d")
+    fifth = doubles.agent("e")
+    state: dict[str, Any] = {}
+
+    with pytest.raises(CostExceeded):
+        await doubles.call(
+            chase.flame_chase,
+            "the task",
+            ctx=doubles.context(state),
+            first_chaser=first,
+            second_chaser=second,
+            third_chaser=third,
+            fourth_chaser=fourth,
+            fifth_chaser=fifth,
+        )
+
+    assert doubles.prompts(first) == ["the task"] * 2
+    assert doubles.prompts(second) == ["the task"] * 2
+    assert doubles.prompts(third) == ["the task"]
+    assert doubles.prompts(fourth) == ["the task"]
+    assert doubles.prompts(fifth) == ["the task"]
+    all_sessions = (
+        doubles.sessions(first)
+        + doubles.sessions(second)
+        + doubles.sessions(third)
+        + doubles.sessions(fourth)
+        + doubles.sessions(fifth)
+    )
+    assert len(set(map(id, all_sessions))) == 7
+    assert state == {"turn": 1}
+
+
+async def test_sparse_chaser_slots_rotate_with_per_role_quotas_and_resume(
+    chase: Any,
+) -> None:
+    first = doubles.agent("a")
+    third = doubles.agent("c")
+    fifth = doubles.agent(CostExceeded("spent"))
+    state: dict[str, Any] = {"turn": 1}
+
+    with pytest.raises(CostExceeded):
+        await doubles.call(
+            chase.flame_chase,
+            "t",
+            ctx=doubles.context(state),
+            params={
+                "third_chaser_cost": "2.5",
+                "fifth_chaser_output_tokens": "4096",
+            },
+            first_chaser=first,
+            third_chaser=third,
+            fifth_chaser=fifth,
+        )
+
+    first.run.assert_not_awaited()
+    assert third.run.await_args.kwargs["budget"] == Budget(cost=2.5, graceful=False)
+    assert fifth.run.await_args.kwargs["budget"] == Budget(
+        output_tokens=4096, graceful=False
+    )
+    assert state == {"turn": 2}
+
+
 async def test_fixed_k_mode_requires_second_chaser() -> None:
-    with pytest.raises(FlowException, match="requires second_chaser"):
+    with pytest.raises(FlowException, match="requires at least two chasers"):
         await run_fake(
             loaded("flame_chase"),
             "task",
