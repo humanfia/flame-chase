@@ -28,8 +28,8 @@ class Actor(Agent):
     run task-provided builds, tests and evaluators, so every scope is writable.
     """
 
-    _permission = Permission(preset="danger-full-access")
-    _skills = (SKILL,)
+    permission = Permission(preset="danger-full-access")
+    skills = (SKILL,)
 
 
 class Agents(AgentCollection):
