@@ -34,7 +34,7 @@ The name comes from Amphoreus (翁法罗斯), a world in *Honkai: Star Rail*, wh
 You need [hmz](https://github.com/humanfia/humanize) (`>= 0.4`). In `hmz`, open `/flows`, go to **Flowverses → official → Flame-Chase**, and install it; or run straight from GitHub:
 
 ```sh
-hmz exec -f git+https://github.com/humanfia/flame-chase@v1.0.0 ...
+hmz exec -f git+https://github.com/humanfia/flame-chase@v1.1.0 ...
 ```
 
 ---

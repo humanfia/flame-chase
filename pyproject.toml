@@ -1,6 +1,6 @@
 [project]
 name = "flame-chase"
-version = "1.0.0"
+version = "1.1.0"
 description = "Flame-Chase and its parameterized variants as hmz flows."
 readme = "README.md"
 requires-python = ">=3.13"
