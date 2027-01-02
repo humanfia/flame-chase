@@ -35,14 +35,14 @@ REPAIR_ATTEMPTS = 3
 
 
 class Orchestrator(Agent):
-    _skills = (SKILL,)
+    skills = (SKILL,)
 
 
 class LaneActor(Agent):
     # A lane pushes to the run's central repository and records receipts beside it, both
     # outside its own clone.
-    _permission = Permission(granular=(allow("~"),))
-    _skills = (SKILL,)
+    permission = Permission(granular=(allow("~"),))
+    skills = (SKILL,)
 
 
 class Workspace(

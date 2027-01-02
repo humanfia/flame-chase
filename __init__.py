@@ -542,8 +542,8 @@ async def flame_chase(
 class ParallelActor(Agent):
     """Coordinator or lane actor; narrowed per integration mode via `derive()`."""
 
-    _permission = Permission(preset="danger-full-access")
-    _skills = (GIT_PR_SKILL, REPORT_SKILL)
+    permission = Permission(preset="danger-full-access")
+    skills = (GIT_PR_SKILL, REPORT_SKILL)
 
 
 class ParallelAgents(AgentCollection):
